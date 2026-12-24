@@ -85,8 +85,8 @@ any visible error:
 - **Reconciliation against `Records Found`** — every ingest run compares rows actually parsed
   against the grid's own reported count and records a `partial` status (not a silent success)
   on any mismatch.
-- **Pagination stall guard** — if two consecutive pages come back byte-identical, ingest stops
-  and reports an error instead of fabricating duplicate rows (see
+- **Pagination stall guard** — if a page's first row repeats one already seen (after one retry
+  of the click), ingest stops and reports an error instead of storing duplicate rows (see
   [`scripts/fetchers/playwright.ts`](../scripts/fetchers/playwright.ts)).
 - **Run-drift detection and debug HTML dumps** — an unexpected page shape is saved to
   `data/debug/` for inspection, not swallowed.
