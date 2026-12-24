@@ -12,7 +12,9 @@
     "lint": "eslint",
     "test": "node --experimental-strip-types --test tests/parseRfqGrid.test.ts tests/firstArticle.test.ts",
     "ingest": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/ingest.ts",
-    "migrate": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/migrate.ts"
+    "migrate": "node --experimental-strip-types --env-file-if-exists=.env.local scripts/migrate.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test:db": "node --experimental-strip-types --test tests/api.db.test.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
