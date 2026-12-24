@@ -76,6 +76,10 @@ const PREFETCH_BEFORE_END = 15;
 // One grid template, used for both the header and every row, so columns can never drift out
 // of alignment with each other.
 const GRID_TEMPLATE = "150px minmax(220px,1fr) 190px 70px 140px 90px 170px 80px";
+// Fixed columns + the flexible one's minimum + gaps + padding. Below this width the table
+// scrolls sideways, and header and rows must stretch with it or their borders and
+// backgrounds stop at the first screenful.
+const GRID_MIN_WIDTH = 1218;
 
 function cell(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -704,7 +708,7 @@ function SolicitationsPage() {
           >
             <div
               className="sticky top-0 z-10 grid items-center gap-3 border-b border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
-              style={{ gridTemplateColumns: GRID_TEMPLATE }}
+              style={{ gridTemplateColumns: GRID_TEMPLATE, minWidth: GRID_MIN_WIDTH }}
             >
               {headerCell("NSN", "nsn")}
               <div className="font-semibold">Item</div>
@@ -715,7 +719,7 @@ function SolicitationsPage() {
               <div className="font-semibold">Flags</div>
               <div className="text-center font-semibold">Tech Docs</div>
             </div>
-            <div style={{ height: rowVirtualizer.getTotalSize(), position: "relative" }}>
+            <div style={{ height: rowVirtualizer.getTotalSize(), minWidth: GRID_MIN_WIDTH, position: "relative" }}>
               {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const row = rows[virtualRow.index];
                 const rb = relativeReturnBy(row.returnByDate);
