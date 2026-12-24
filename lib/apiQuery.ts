@@ -18,16 +18,22 @@ const strictBoolean = () => z.stringbool({ truthy: ["true"], falsy: ["false"] })
 export const SET_ASIDE_VALUES = ["smallBusinessSetAside", "hubZone", "eightA", "sdvosb", "wosb", "unrestricted"] as const;
 export type SetAsideValue = (typeof SET_ASIDE_VALUES)[number];
 
+// Upper bounds exist so that out-of-range input is a 400 here, not a Postgres error (500).
+const PG_INT_MAX = 2_147_483_647;
+export const MAX_SEARCH_LENGTH = 200;
+
 export const QuerySchema = z
   .object({
-    q: z.string().trim().min(1).optional(),
+    // Postgres text cannot hold a NUL byte.
+    q: z.string().trim().min(1).max(MAX_SEARCH_LENGTH).refine((s) => !s.includes("\0"), "q contains a NUL byte").optional(),
     fsc: z.array(z.string().regex(/^\d{4}$/, "fsc must be a 4-digit code")).optional(),
     fastAward: strictBoolean(),
     // Rows match ANY selected value (OR, not AND) -- see buildFilterConditions's `&&` below.
     setAside: z.array(z.enum(SET_ASIDE_VALUES)).optional(),
     techDocs: strictBoolean(),
-    minQty: z.coerce.number().int().nonnegative().optional(),
-    closingWithinDays: z.coerce.number().int().nonnegative().optional(),
+    minQty: z.coerce.number().int().nonnegative().max(PG_INT_MAX).optional(),
+    // 100 years: far past any deadline, and keeps date arithmetic in range.
+    closingWithinDays: z.coerce.number().int().nonnegative().max(36_500).optional(),
     // How recently a row's source_date must be, relative to MAX(source_date) across the
     // whole table -- not wall-clock "today," so this stays meaningful even if ingest has
     // fallen behind. "latest" = just the single most recent posting date.
@@ -100,6 +106,17 @@ export function encodeCursor(cursor: BrowseCursor | SearchCursor): string {
   return Buffer.from(JSON.stringify(cursor), "utf-8").toString("base64url");
 }
 
+// A cursor comes back from the client, so every field is checked against the column it will
+// be compared with: a forged value must be rejected here rather than fail a cast in SQL.
+function isCursorValue(sortKey: BrowseSortKey, v: unknown): boolean {
+  const spec = BROWSE_SORT_SPECS[sortKey];
+  if (v === null) return spec.nullable;
+  if (spec.cast === "int") return Number.isInteger(v) && Math.abs(v as number) <= PG_INT_MAX;
+  if (typeof v !== "string" || v.includes("\0")) return false;
+  if (spec.cast === "date") return z.iso.date().safeParse(v).success;
+  return true;
+}
+
 // Returns null for a malformed cursor rather than throwing -- the route decides that's a
 // 400, this function just reports "this didn't decode," not why the caller should be told.
 export function decodeCursor(raw: string): BrowseCursor | SearchCursor | null {
@@ -107,14 +124,15 @@ export function decodeCursor(raw: string): BrowseCursor | SearchCursor | null {
     const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf-8"));
     if (
       parsed?.type === "browse" &&
-      parsed.sortKey in BROWSE_SORT_SPECS &&
+      Object.hasOwn(BROWSE_SORT_SPECS, parsed.sortKey) &&
       (parsed.dir === "asc" || parsed.dir === "desc") &&
-      (typeof parsed.v === "string" || typeof parsed.v === "number" || parsed.v === null) &&
-      typeof parsed.id === "number"
+      isCursorValue(parsed.sortKey, parsed.v) &&
+      Number.isSafeInteger(parsed.id) &&
+      parsed.id > 0
     ) {
       return parsed as BrowseCursor;
     }
-    if (parsed?.type === "search" && typeof parsed.offset === "number") {
+    if (parsed?.type === "search" && Number.isSafeInteger(parsed.offset) && parsed.offset >= 0 && parsed.offset <= PG_INT_MAX) {
       return parsed as SearchCursor;
     }
     return null;

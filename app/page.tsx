@@ -544,6 +544,7 @@ function SolicitationsPage() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="NSN, nomenclature"
+              maxLength={200}
               className="w-48 rounded border border-zinc-300 bg-white px-2 py-1 text-sm text-black dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
             />
           </label>
